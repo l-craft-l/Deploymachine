@@ -1,0 +1,80 @@
+#!/bin/bash
+green='\033[0;32m'
+orange='\e[38;5;214m'
+cyan='\033[0;36m'
+red='\033[0;31m'
+bold='\033[1m'
+reset='\e[0m'
+
+workspace="enumeration files exploits"
+
+is_zip=false
+is_dir=false
+
+machine="$1"
+
+launch_machine () {
+  local dir="$1"
+  cd $dir/.instance
+  echo -e "${green}[!] Lanzando maquina${reset} ${bold}$dir...${reset}"
+  sudo bash auto_deploy.sh *.tar
+}
+
+environment () {
+  local dir="$1"
+  local count=$(ls "$dir/.instance" -1 | grep "\.tar$" | wc -l)  
+
+  if (( count > 1 )); then
+    echo -e "${orange}[i] Se detecto multiples maquinas...${reset}"
+    echo -e "${cyan}[*] Creando entorno de pivoting...${reset}"
+
+    for tar_file in "$dir/.instance"/*.tar; do
+      machine_name=$(basename $tar_file .tar)
+      mkdir $dir/$machine_name && cd $dir/$machine_name
+      mkdir $workspace
+      cd ../..
+    done
+
+  else
+    echo -e "${cyan}[*] Creando entorno...${reset}"
+    cd $dir
+    mkdir $workspace
+    cd ..
+  fi
+}
+
+if [[ $# != 1 ]]; then
+  echo -e "${orange}[i] Uso:${reset} ${cyan}deploymachine${reset} ${bold}<maquina.zip/directorio_maquina>${reset}"
+  exit 1
+fi
+
+is_file=$(file $machine | awk '{print $2}')
+
+if [[ $is_file == "Zip" ]]; then
+  is_zip=true
+elif [[ $is_file == "directory" ]]; then
+  is_dir=true
+else
+  echo -e "${red}[!!!] Esto no es una maquina... SALIENDO.${reset}"
+  exit 1
+fi
+
+if [[ $is_zip == true ]]; then
+  directory=$(basename $machine .zip)
+
+  echo -e "${orange}[i] Descomprimiendo...${reset}"
+  unzip $machine -d $directory &>/dev/null && rm $machine
+
+  mkdir $directory/.instance
+  mv $directory/* $directory/.instance
+
+  environment $directory
+  launch_machine $directory
+elif [[ $is_dir == true ]]; then
+  if [[ -d $machine/.instance ]]; then 
+    launch_machine $machine
+  else  
+    echo -e "${red}[!!!] Este directorio no parece ser una maquina... SALIENDO."
+    exit 1
+  fi
+fi
